@@ -62,7 +62,7 @@
 #include <cfloat>
 //#include <boost/align/aligned_alloc.hpp>
 
-#if defined (HAVE_BMI2) || defined (HAVE_AVX2)
+#if defined (HAVE_BMI2) || defined (HAVE_AVX2) || defined (HAVE_SSE4)
 #include <immintrin.h>
 #endif
 

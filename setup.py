@@ -1,3 +1,5 @@
+import os
+import sys
 import platform
 from setuptools import setup
 from Cython.Build import build_ext, cythonize
@@ -6,42 +8,37 @@ from setuptools import Extension
 
 class MyBuildExt(build_ext):
     def build_extensions(self):
-        if self.compiler.compiler_type == "unix":
+        ctype = self.compiler.compiler_type
+        march = os.environ.get("CSHOGI_MARCH", "native")
+        use_avx2 = os.environ.get("CSHOGI_AVX2", "0") == "1"
+
+        if ctype in ("unix", "mingw32", "cygwin"):
             machine = platform.machine().lower()
             for e in self.extensions:
-                e.extra_compile_args.extend(
-                    [
-                        "-std=c++17",
-                        "-Wno-enum-constexpr-conversion",
-                    ]
-                )
-
-                if machine == "x86_64" or machine == "amd64":
-                    # AMD64/x86_64
-                    e.extra_compile_args.extend(
-                        [
-                            "-msse4.2",
-                            "-mavx2",
-                        ]
-                    )
+                e.extra_compile_args.extend(["-std=c++17", "-O3"])
+                if "clang" in os.environ.get("CXX", ""):
+                    e.extra_compile_args.append("-Wno-enum-constexpr-conversion")
+                if machine in ("x86_64", "amd64"):
+                    e.extra_compile_args.append(f"-march={march}")
+                    if use_avx2:
+                        e.extra_compile_args.append("-mavx2")
+                        e.define_macros.append(("HAVE_AVX2", None))
                 elif machine == "aarch64":
-                    # ARM Linux
-                    e.extra_compile_args.extend([
-                        "-mcpu=generic",
-                    ])
+                    e.extra_compile_args.append("-mcpu=generic")
                 elif machine == "arm64":
-                    # Apple Silicon
-                    e.extra_compile_args.extend([
-                        "-mcpu=apple-m1",
-                    ])
-        elif self.compiler.compiler_type == "msvc":
+                    e.extra_compile_args.append("-mcpu=apple-m1")
+
+                if ctype == "mingw32" and "MSC v." in sys.version:
+                    # libstdc++/libgcc/winpthread の静的リンク
+                    e.extra_link_args.append("-static")
+        elif ctype == "msvc":
             for e in self.extensions:
-                e.extra_compile_args.extend(
-                    [
-                        "/std:c++17",
-                        "/arch:AVX2",
-                    ]
-                )
+                e.extra_compile_args.append("/std:c++17")
+                if use_avx2:
+                    e.extra_compile_args.append("/arch:AVX2")
+                    e.define_macros.append(("HAVE_AVX2", None))
+                else:
+                    e.extra_compile_args.append("/arch:AVX")
 
         super(MyBuildExt, self).build_extensions()
 
@@ -84,7 +81,6 @@ ext_modules = [
         define_macros=[
             ("HAVE_SSE4", None),
             ("HAVE_SSE42", None),
-            ("HAVE_AVX2", None),
         ],
     ),
     Extension(
@@ -120,7 +116,7 @@ extras_require = {
 
 setup_kwargs = {
     "name": "cshogi",
-    "version": "1.3.4",
+    "version": "1.3.4+native",
     "description": "A fast Python shogi library",
     "long_description": None,
     "author": "Tadao Yamaoka",
